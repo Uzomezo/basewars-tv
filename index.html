@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Basewars TV</title>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #888; font-family: sans-serif; }
+#player, iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+#msg { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 4vw; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<div id="msg"></div>
+<script>
+// Lecteur de la télé Basewars : le jeu charge cette page avec ?yt=ID&t=SEC&vol=0-100,
+// ?twitch=CHAINE&vol=..., ou ?twitchvideo=ID&t=SEC&vol=...
+// YouTube et Twitch ne jouent que dans une page qui les intègre (origine/parent), d'où cette page.
+var q = new URLSearchParams(location.search);
+var vol = Math.max(0, Math.min(100, parseInt(q.get('vol') || '60', 10) || 0));
+var start = Math.max(0, parseInt(q.get('t') || '0', 10) || 0);
+var loadedAt = Date.now();
+var yt = q.get('yt'), tw = q.get('twitch'), twv = q.get('twitchvideo');
+function msg(t) { document.getElementById('msg').textContent = t; }
+function load(src, ready) {
+  var s = document.createElement('script');
+  s.src = src; s.onload = ready || null; s.onerror = function () { msg('Lecteur indisponible'); };
+  document.head.appendChild(s);
+}
+
+if (yt && /^[A-Za-z0-9_-]{6,20}$/.test(yt)) {
+  window.onYouTubeIframeAPIReady = function () {
+    new YT.Player('player', {
+      host: 'https://www.youtube-nocookie.com',
+      videoId: yt,
+      playerVars: { autoplay: 1, controls: 0, start: start, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, origin: location.origin },
+      events: {
+        onReady: function (e) {
+          e.target.setVolume(vol);
+          if (vol > 0) e.target.unMute();
+          // rattrape le temps de chargement de la page
+          e.target.seekTo(start + (Date.now() - loadedAt) / 1000, true);
+          e.target.playVideo();
+        },
+        onError: function () { msg('Vidéo YouTube indisponible'); }
+      }
+    });
+  };
+  load('https://www.youtube.com/iframe_api');
+}
+else if ((tw && /^[A-Za-z0-9_]{2,30}$/.test(tw)) || (twv && /^\d{3,15}$/.test(twv))) {
+  load('https://player.twitch.tv/js/embed/v1.js', function () {
+    var opts = { width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted: vol === 0 };
+    if (tw) opts.channel = tw;
+    else {
+      opts.video = twv;
+      var t = start + Math.round((Date.now() - loadedAt) / 1000);
+      opts.time = Math.floor(t / 3600) + 'h' + Math.floor(t / 60 % 60) + 'm' + (t % 60) + 's';
+    }
+    var p = new Twitch.Player('player', opts);
+    p.addEventListener(Twitch.Player.READY, function () { p.setVolume(vol / 100); p.setMuted(vol === 0); p.play(); });
+  });
+}
+else {
+  msg('Basewars TV');
+}
+</script>
+</body>
+</html>
